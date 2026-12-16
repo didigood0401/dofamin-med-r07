@@ -2,13 +2,13 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ДофаминМед · 3D-концепция входной группы и зала ожидания</title>
 <meta name="description" content="Интерактивная 3D-модель интерьера клиники: обход помещений, разрез, чертёжный вид и листы чертежей с размерами.">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#14201c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235db8e8'/%3E%3Cstop offset='.35' stop-color='%238b7bd8'/%3E%3Cstop offset='.68' stop-color='%23e8695f'/%3E%3Cstop offset='1' stop-color='%23f2b632'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 24V14a7 7 0 0 1 14 0v10' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -19,9 +19,10 @@
 <body>
 <header class="top">
   <a class="logo" href="#stage"><span class="mark"></span><span class="word">ДофаминМед</span></a>
-  <nav aria-label="Разделы">
+  <nav id="topnav" aria-label="Разделы">
     <a href="#stage">3D-модель</a><a href="#facts">Проект</a><a href="#drawings">Чертежи</a><a href="#finish">Отделка</a>
   </nav>
+  <button id="menuBtn" class="menu-btn" aria-expanded="false" aria-controls="topnav" aria-label="Меню"><span></span><span></span><span></span></button>
 </header>
 
 <main>
@@ -38,10 +39,12 @@
   <div class="hud tools">
     <button id="shot" title="Сохранить кадр" aria-label="Сохранить кадр"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></button>
     <button id="full" title="Во весь экран" aria-label="Во весь экран"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
-    <button id="panelToggle" class="only-m" aria-expanded="false" aria-controls="panel">Настройки</button>
+    <button id="panelToggle" class="only-m" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Настройки</span></button>
   </div>
 
+  <button id="scrim" class="scrim" aria-label="Закрыть настройки" tabindex="-1"></button>
   <aside id="panel" aria-label="Настройки модели">
+    <div class="sheet-head"><span class="grab"></span><b>Настройки модели</b><button id="panelClose">Готово</button></div>
     <div class="grp"><h3>Расстановка</h3>
       <div class="seg"><button data-v="A">А · По центру</button><button data-v="B">Б · Слева</button></div>
       <p class="hint" id="choice"></p></div>
@@ -83,6 +86,8 @@
     <button data-mode="blue">Чертёж</button>
   </nav>
 
+  <div id="hint" class="hint-toast" hidden><b>Как управлять</b><span>Ведите пальцем вбок — модель вращается. Вверх и вниз — листается страница. Двумя пальцами — масштаб.</span></div>
+  <a href="#facts" class="scrollcue" aria-label="Листать вниз"><span>Листайте вниз</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
   <div id="loader"><div class="spin"></div><p>Строим модель…</p></div>
   <div class="nogl-msg"><p>Для 3D-модели нужен браузер с поддержкой WebGL. Чертежи ниже работают без неё.</p></div>
 </section>
@@ -109,6 +114,7 @@
     <div class="acts"><button id="sheetDl" class="ghost">Скачать SVG</button><button id="sheetPrint" class="ghost">Печать / PDF</button></div>
   </div>
   <button id="sheetBox" class="sheet" aria-label="Открыть лист на весь экран"></button>
+  <p class="sheet-tip">Нажмите на лист, чтобы открыть его крупно.</p>
 </section>
 
 <section id="finish" class="wrap">
@@ -133,7 +139,7 @@
   <a href="#stage">Наверх</a>
 </footer>
 
-<dialog id="zoom" aria-label="Лист чертежа"><button id="zoomClose">Закрыть ×</button><div id="zoomBody"></div></dialog>
-<script type="module" src="app.js?v=3"></script>
+<dialog id="zoom" aria-label="Лист чертежа"><div class="zoombar"><span class="only-m-inline">Листайте лист пальцем</span><button id="zoomClose">Закрыть ×</button></div><div id="zoomBody"></div></dialog>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

@@ -27,7 +27,9 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (e) { stage.classList.add('nogl'); throw e; }
-const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+// телефоны и планшеты: касание вверх-вниз листает страницу, вбок — вращает модель
+const touchUI = matchMedia('(pointer: coarse)').matches || innerWidth <= 900;
+const DPR = Math.min(window.devicePixelRatio || 1, touchUI ? 1.5 : 1.75);
 renderer.setPixelRatio(DPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -40,8 +42,19 @@ camera.position.set(7.4, 6.4, 10.6);
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(-0.55, 0.9, 0);
 controls.enableDamping = true; controls.dampingFactor = 0.07;
-controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 2; controls.maxDistance = 26;
+controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 2; controls.maxDistance = 40;
 controls.update();
+// OrbitControls ставит touch-action:none и блокирует прокрутку страницы на телефоне
+const setTouchAction = () => { canvas.style.touchAction = (matchMedia('(pointer: coarse)').matches || innerWidth <= 900) ? 'pan-y' : 'none'; };
+setTouchAction(); addEventListener('resize', setTouchAction);
+// узкий портретный экран: отодвигаем камеру, чтобы весь план помещался по ширине
+const portrait = () => camera.aspect < .9;
+function fitView(pos, look, fov) {
+  if (!portrait()) return { pos, fov };
+  const f2 = 50, hf = Math.atan(Math.tan(f2 * Math.PI / 360) * camera.aspect), need = 6.0 / Math.tan(hf);
+  const L = V3(...look), P = V3(...pos), d = P.clone().sub(L), k = Math.max(1, need / d.length());
+  return { pos: L.clone().add(d.multiplyScalar(k)).toArray(), fov: f2 };
+}
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -623,7 +636,7 @@ function applyMat(k) {
 const hemi = new THREE.HemisphereLight(0xe8f0ff, 0xcdbfa8, .35); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.4);
 sun.position.set(-15, 8, 3.5); sun.target.position.set(-2, 0, 0.2); scene.add(sun, sun.target);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.set(touchUI ? 1024 : 2048, touchUI ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
@@ -682,7 +695,7 @@ const TOUR = [
 function tourTarget(i) { const s = TOUR[i]; return { pos: V3(...s.pos), look: V3(...s.look()) }; }
 function gotoStep(i, dur = 1.6) {
   state.step = (i + TOUR.length) % TOUR.length; const { pos, look } = tourTarget(state.step);
-  fly(pos, look, 62, dur, () => { setTourView(pos, look); controls.enabled = false; });
+  fly(pos, look, portrait() ? 80 : 62, dur, () => { setTourView(pos, look); controls.enabled = false; });
   $('#tourTitle').textContent = `${state.step + 1} / ${TOUR.length} · ${TOUR[state.step].t}`; $('#tourText').textContent = TOUR[state.step].txt;
   $$('#tourDots button').forEach((b, k) => b.setAttribute('aria-current', k === state.step));
 }
@@ -754,11 +767,17 @@ function setMode(m, opts = {}) {
   $('#blindBox').hidden = false;
   applyTime();
   const doneOrbit = look => () => { controls.target.copy(look); controls.enabled = true; controls.update(); };
-  if (m === 'orbit') { const l = V3(-.55, .9, 0); fly([7.4, 6.4, 10.6], l, 38, opts.instant ? .01 : 1.6, doneOrbit(l)); setLabels(markers()); }
+  const go = (pos, look, fov, dur) => { const v = fitView(pos, look, fov), l = V3(...look); fly(v.pos, l, v.fov, opts.instant ? .01 : (opts.dur || dur), doneOrbit(l)); };
+  if (m === 'orbit') { go([7.4, 6.4, 10.6], [-.55, .9, 0], 38, 1.6); setLabels(markers()); }
   if (m === 'tour') { setLabels([]); gotoStep(state.step, opts.instant ? .01 : 1.8); }
-  if (m === 'plan') { const l = V3(-.55, 0, .01); fly([-.55, 17.5, .02], l, 30, opts.instant ? .01 : 1.6, doneOrbit(l)); setLabels(planLabels()); }
-  if (m === 'section') { const l = V3(-.55, 1.35, 0); fly([-.55, 2.2, 11.2], l, 38, opts.instant ? .01 : 1.6, doneOrbit(l)); setLabels([]); }
-  if (m === 'blue') { const l = V3(-.55, 0, .2); fly([8.5, 11.5, 9.5], l, 36, opts.instant ? .01 : 1.6, doneOrbit(l)); setLabels(DIMS); }
+  if (m === 'plan') {
+    // на портретном экране план поворачивается длинной стороной вдоль экрана
+    if (portrait()) { const l = V3(-.55, 0, 0), hf = Math.atan(Math.tan(50 * Math.PI / 360) * camera.aspect), h = H + Math.max(6.4 / Math.tan(25 * Math.PI / 180), 3.1 / Math.tan(hf)); fly([-.53, h, 0], l, 50, opts.instant ? .01 : 1.6, doneOrbit(l)); }
+    else go([-.55, 17.5, .02], [-.55, 0, .01], 30, 1.6);
+    setLabels(planLabels());
+  }
+  if (m === 'section') { go([-.55, 2.2, 11.2], [-.55, 1.35, 0], 38, 1.6); setLabels([]); }
+  if (m === 'blue') { go([8.5, 11.5, 9.5], [-.55, 0, .2], 36, 1.6); setLabels(DIMS); }
   $('#modeNote').textContent = { orbit: 'Вращайте сцену мышью. Цифры — точки обхода.', tour: 'Перетаскивайте, чтобы оглядеться. Колесо — масштаб.', plan: 'Вид сверху, потолок убран. Номера соответствуют экспликации.', section: 'Сдвигайте ползунок, чтобы пройти сечением через помещения.', blue: 'Чертёжный вид: контуры и габариты из тех же размеров.' }[m];
 }
 function markers() {
@@ -803,12 +822,27 @@ function buildUI() {
   $('#tourPrev').onclick = () => gotoStep(state.step - 1); $('#tourNext').onclick = () => gotoStep(state.step + 1);
   $('#shot').onclick = () => { composer.render(); canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'dofamin-med-3d.png'; a.click(); }); };
   $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.(); };
-  $('#panelToggle').onclick = () => { const p = $('#panel'); const o = p.classList.toggle('open'); $('#panelToggle').setAttribute('aria-expanded', o); };
+  const panel = $('#panel'), scrim = $('#scrim');
+  const openPanel = o => { panel.classList.toggle('open', o); scrim.classList.toggle('on', o); $('#panelToggle').setAttribute('aria-expanded', o); };
+  $('#panelToggle').onclick = () => openPanel(!panel.classList.contains('open'));
+  $('#panelClose').onclick = () => openPanel(false); scrim.onclick = () => openPanel(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') { openPanel(false); menu(false); } });
+  // свайп шторки вниз закрывает её
+  let sy0 = null;
+  panel.addEventListener('touchstart', e => { sy0 = panel.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  panel.addEventListener('touchmove', e => { if (sy0 !== null && e.touches[0].clientY - sy0 > 70) { openPanel(false); sy0 = null; } }, { passive: true });
+  // меню разделов на телефоне
+  const nav = $('#topnav'), mb = $('#menuBtn');
+  const menu = o => { nav.classList.toggle('open', o); mb.setAttribute('aria-expanded', o); };
+  mb.onclick = () => menu(!nav.classList.contains('open'));
+  $$('#topnav a').forEach(a => a.addEventListener('click', () => menu(false)));
+  if (!document.fullscreenEnabled) $('#full').hidden = true;
   // обзор в туре: перетаскивание
   let drag = null;
   canvas.addEventListener('pointerdown', e => { if (state.mode === 'tour' && !flyS) { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
   canvas.addEventListener('pointermove', e => { if (!drag) return; tourView.dy = Math.max(-1.1, Math.min(1.1, tourView.dy + (e.clientX - drag.x) * .0035)); tourView.dp = Math.max(-.6, Math.min(.6, tourView.dp + (e.clientY - drag.y) * .0035)); drag = { x: e.clientX, y: e.clientY }; });
   canvas.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
   canvas.addEventListener('wheel', e => { if (state.mode === 'tour') { e.preventDefault(); camera.fov = Math.max(34, Math.min(75, camera.fov + e.deltaY * .02)); camera.updateProjectionMatrix(); } }, { passive: false });
   // чертежи
   const tabs = $('#sheetTabs'); SHEETS.forEach(s => { const b = document.createElement('button'); b.textContent = s.label; b.dataset.s = s.id; b.onclick = () => { state.sheet = s.id; drawSheet(); }; tabs.appendChild(b); });
@@ -873,7 +907,31 @@ const startMode = Q.get('m') || 'orbit';
 state.step = parseInt(Q.get('p') || '0', 10) || 0;
 if (Q.has('b0')) { setBlind(0, +Q.get('b0')); $('#blind0').value = +Q.get('b0') * 100; }
 if (Q.has('cut')) { setCut(+Q.get('cut')); $('#cut').value = Q.get('cut'); }
-setMode(startMode, { instant: true });
+if (startMode === 'orbit' && !Q.has('shot')) {
+  // вступительный облёт камеры
+  camera.position.set(-9, 13, 19); camera.lookAt(-.55, .9, 0); setMode('orbit', { dur: 2.6 });
+} else setMode(startMode, { instant: true });
+if (touchUI && !Q.has('shot') && !localStorage.getItem('dm-hint')) {
+  const h = $('#hint'); h.hidden = false; localStorage.setItem('dm-hint', '1');
+  const hide = () => { h.classList.add('out'); setTimeout(() => { h.hidden = true; }, 500); };
+  setTimeout(hide, 4200); canvas.addEventListener('pointerdown', hide, { once: true });
+}
+if (Q.has('panel')) $('#panelToggle').click();
+if (Q.has('zoom')) $('#sheetBox').click();
+// самопроверка для тестов: ?probe=1 — все видимые кнопки должны принимать касание
+if (Q.has('probe')) setTimeout(() => {
+  const bad = [];
+  $$('button, a').forEach(b => {
+    const r = b.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(b).visibility === 'hidden') return;
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return;
+    const x = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2));
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !(b === hit || b.contains(hit))) bad.push((b.id || b.textContent.trim().slice(0, 18) || b.getAttribute('aria-label')) + ' -> ' + (hit ? (hit.id || hit.className || hit.tagName) : 'null'));
+    if (touchUI && (r.width < 30 || r.height < 30) && !b.closest('#tourDots')) bad.push('small: ' + (b.id || b.textContent.trim().slice(0, 18)) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+  });
+  const res = { w: innerWidth, h: innerHeight, scroll: document.documentElement.scrollHeight, touch: canvas.style.touchAction, bad };
+  document.body.setAttribute('data-probe', JSON.stringify(res));
+}, 2500);
 frame();
 $('#loader').classList.add('done');
 window.__app = { state, camera, setMode, renderer, scene };
