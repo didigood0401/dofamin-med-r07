@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ДофаминМед · 3D-концепция входной группы и зала ожидания</title>
+<meta name="description" content="Интерактивная 3D-модель интерьера клиники: обход помещений, разрез, чертёжный вид и листы чертежей с размерами.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#14201c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6b52'/%3E%3Cpath d='M9 24V14a7 7 0 0 1 14 0v10' fill='none' stroke='%23ffd392' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=2">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="#stage"><span class="mark"></span>ДофаминМед</a>
+  <nav aria-label="Разделы">
+    <a href="#stage">3D-модель</a><a href="#facts">Проект</a><a href="#drawings">Чертежи</a><a href="#finish">Отделка</a>
+  </nav>
+</header>
+
+<main>
+<section id="stage" data-mode="orbit" aria-label="Интерактивная 3D-модель">
+  <canvas id="gl" aria-label="3D-модель входной группы и зала ожидания"></canvas>
+  <div id="labels" aria-live="off"></div>
+
+  <div class="hud title">
+    <p class="eyebrow">Дизайн-проект · 05</p>
+    <h1>Входная группа<br>и зал ожидания</h1>
+    <p class="sub" id="modeNote"></p>
+  </div>
+
+  <div class="hud tools">
+    <button id="shot" title="Сохранить кадр" aria-label="Сохранить кадр"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></button>
+    <button id="full" title="Во весь экран" aria-label="Во весь экран"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg></button>
+    <button id="panelToggle" class="only-m" aria-expanded="false" aria-controls="panel">Настройки</button>
+  </div>
+
+  <aside id="panel" aria-label="Настройки модели">
+    <div class="grp"><h3>Расстановка</h3>
+      <div class="seg"><button data-v="A">А · По центру</button><button data-v="B">Б · Слева</button></div>
+      <p class="hint" id="choice"></p></div>
+    <div class="grp"><h3>Цвет мебели</h3>
+      <div class="sw" role="group" aria-label="Цвет мебели">
+        <button data-tone="mix" aria-label="Микс из четырёх цветов" title="Микс"></button><button data-tone="sky" aria-label="Голубой" title="Голубой"></button><button data-tone="violet" aria-label="Фиолетовый" title="Фиолетовый"></button><button data-tone="coral" aria-label="Коралловый" title="Коралловый"></button><button data-tone="sun" aria-label="Солнечный" title="Солнечный"></button></div>
+      <p class="hint" id="toneText"></p></div>
+    <div class="grp"><h3>Материал обивки</h3>
+      <div class="seg"><button data-mat="leather">Кожа</button><button data-mat="suede">Замша</button></div>
+      <p class="hint" id="matText"></p></div>
+    <div class="grp"><h3>Волны на стенах</h3>
+      <div class="seg"><button data-w="mix">Микс</button><button data-w="warm">Тёплые</button><button data-w="cool">Холодные</button><button data-w="none">Без</button></div>
+      <p class="hint" id="waveText"></p></div>
+    <div class="grp"><h3>Вывеска</h3>
+      <div class="sw" id="signColors" role="group" aria-label="Цвет вывески">
+        <button data-c="violet" aria-label="Фиолетовый"></button><button data-c="coral" aria-label="Коралловый"></button><button data-c="sun" aria-label="Солнечный"></button><button data-c="sky" aria-label="Голубой"></button></div>
+      <div class="seg" id="signLit"><button data-l="0">Без подсветки</button><button data-l="1">С подсветкой</button></div></div>
+    <div class="grp"><h3>Время суток</h3>
+      <div class="seg"><button data-time="day">День</button><button data-time="eve">Вечер</button></div></div>
+    <div class="grp" id="blindBox"><h3>Рулонные шторы</h3>
+      <label class="rng"><span>Штора 1</span><input id="blind0" type="range" min="0" max="100" value="0"></label>
+      <label class="rng"><span>Штора 2</span><input id="blind1" type="range" min="0" max="100" value="0"></label></div>
+    <div class="grp" id="sectionBox" hidden><h3>Положение сечения</h3>
+      <label class="rng"><span id="cutVal"></span><input id="cut" type="range" min="-2.4" max="2.6" step="0.05" value="0.2"></label></div>
+  </aside>
+
+  <div id="tourcard" hidden>
+    <div class="tc-head"><strong id="tourTitle"></strong><div><button id="tourPrev" aria-label="Назад">‹</button><button id="tourNext" aria-label="Дальше">›</button></div></div>
+    <p id="tourText"></p>
+    <div id="tourDots"></div>
+  </div>
+
+  <nav id="dock" aria-label="Режим просмотра">
+    <button data-mode="orbit">Обзор</button>
+    <button data-mode="tour">Обход</button>
+    <button data-mode="plan">План</button>
+    <button data-mode="section">Разрез</button>
+    <button data-mode="blue">Чертёж</button>
+  </nav>
+
+  <div id="loader"><div class="spin"></div><p>Строим модель…</p></div>
+  <div class="nogl-msg"><p>Для 3D-модели нужен браузер с поддержкой WebGL. Чертежи ниже работают без неё.</p></div>
+</section>
+
+<section id="facts" class="wrap">
+  <div class="heading"><p class="label">01 / Состав проекта</p><h2>Что внутри концепции</h2>
+  <p>Модель собрана по реальным размерам: из тех же данных строятся и объёмный вид, и листы чертежей. Меняйте расстановку, обивку и свет, и все листы ниже обновляются вместе с ней.</p></div>
+  <div class="cards">
+    <div class="card"><b>17,6 м²</b><span>Входная группа, высота 2,96 м</span></div>
+    <div class="card"><b>28,0 м²</b><span>Зал ожидания с окном и кофейной стойкой</span></div>
+    <div class="card"><b>4</b><span>цвета: голубой, фиолетовый, коралловый, солнечный; обивка из кожи или замши</span></div>
+    <div class="card"><b>4</b><span>листа: план, электрика, разрез, ведомость</span></div>
+  </div>
+</section>
+
+<section id="drawings" class="wrap">
+  <div class="heading"><p class="label">02 / Чертежи</p><h2>Комплект листов</h2>
+  <p>Листы привязаны к выбранному варианту расстановки. Откройте лист на весь экран, скачайте в SVG или отправьте на печать.</p></div>
+  <div class="sheetbar">
+    <div class="seg" id="sheetTabs" role="group" aria-label="Лист"></div>
+    <div class="seg">
+      <button data-v="A">А · По центру</button><button data-v="B">Б · Слева</button>
+    </div>
+    <div class="acts"><button id="sheetDl" class="ghost">Скачать SVG</button><button id="sheetPrint" class="ghost">Печать / PDF</button></div>
+  </div>
+  <button id="sheetBox" class="sheet" aria-label="Открыть лист на весь экран"></button>
+</section>
+
+<section id="finish" class="wrap">
+  <div class="heading"><p class="label">03 / Отделка</p><h2>Материалы</h2>
+  <p>Кремовые стены с цветными волнами, светлый кварцвинил, обивка из кожи или замши, тёплый шпон и потолок Армстронг. Перед закупкой нужны образцы и подтверждение производителя по уходу и совместимости с дезинфицирующими средствами.</p></div>
+  <div class="mats">
+    <div class="mat"><i style="--a:#efe4d2;--b:#e2d3ba"></i><b>Декоративная штукатурка</b><span>Кремовая, мелкая фактура. Моющаяся, 2 слоя лака.</span></div>
+    <div class="mat"><i style="--a:#d8b88c;--b:#b98f5f"></i><b>Кварцвинил</b><span>Светлый дуб, плотные стыки. Подходит для влажной уборки.</span></div>
+    <div class="mat"><i style="--a:#8b7bd8;--b:#e8695f"></i><b>Обивка: кожа или замша</b><span>Голубой, фиолетовый, коралловый, солнечный. Кожа практичнее, замша уютнее.</span></div>
+    <div class="mat"><i style="background:linear-gradient(170deg,#f4ecde 30%,#5db8e8 31% 48%,#8b7bd8 49% 64%,#e8695f 65% 80%,#f2b632 81%)"></i><b>Роспись «волны»</b><span>Четыре стены, на каждой своё сочетание тех же цветов.</span></div>
+    <div class="mat"><i style="--a:#f3f1ec;--b:#dcdad5;background-image:linear-gradient(#b9bcc0 2px,transparent 2px),linear-gradient(90deg,#b9bcc0 2px,transparent 2px),linear-gradient(120deg,#f3f1ec,#e2e0db);background-size:30px 30px,30px 30px,auto"></i><b>Потолок Армстронг</b><span>Плиты 600×600, белый Т-профиль, LED-панели 600×600.</span></div>
+    <div class="mat"><i style="--a:#c18a52;--b:#9a6735"></i><b>Шпон</b><span>Карамельный дуб: кофейная стойка, гардероб, фасад.</span></div>
+    <div class="mat"><i style="--a:#f4f2ee;--b:#d9d6d0"></i><b>Кварцевый камень</b><span>Столешницы регистрации и кофейной стойки.</span></div>
+
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>ДофаминМед · 3D-концепция 05, версия 2</p>
+  <p>Эскиз для согласования. Перед реализацией нужны обмеры, проверка проходов и рабочая документация.</p>
+  <a href="#stage">Наверх</a>
+</footer>
+
+<dialog id="zoom" aria-label="Лист чертежа"><button id="zoomClose">Закрыть ×</button><div id="zoomBody"></div></dialog>
+<script type="module" src="app.js?v=2"></script>
+</body>
+</html>
