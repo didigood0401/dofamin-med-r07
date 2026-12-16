@@ -7,8 +7,8 @@ a{color:inherit}
 .top{position:fixed;z-index:20;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:14px clamp(16px,3vw,36px);color:#fff;pointer-events:none}
 .top>*{pointer-events:auto}
 .logo{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:700;letter-spacing:.02em;text-shadow:0 1px 8px rgba(0,0,0,.35)}
-.mark{width:22px;height:22px;border-radius:7px;background:var(--emerald);position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
-.mark:after{content:"";position:absolute;left:5px;right:5px;top:5px;bottom:4px;border:2px solid var(--gold);border-bottom:0;border-radius:8px 8px 0 0}
+.mark{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#5db8e8,#8b7bd8 38%,#e8695f 68%,#f2b632);position:relative;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.mark:after{content:"";position:absolute;left:5px;right:5px;top:5px;bottom:4px;border:2px solid #fff;border-bottom:0;border-radius:8px 8px 0 0}
 .top nav{display:flex;gap:6px;background:var(--glass);backdrop-filter:blur(14px);padding:5px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
 .top nav a{text-decoration:none;padding:7px 14px;border-radius:999px;font-size:14px;opacity:.85}
 .top nav a:hover{background:rgba(255,255,255,.14);opacity:1}
@@ -112,3 +112,12 @@ dialog::backdrop{background:rgba(10,16,14,.75)}
   body.printing .sheet{border:0;box-shadow:none}
   @page{size:A3 landscape;margin:0}
 }
+
+/* логотип и сочетания волн */
+.logo{background:var(--glass);backdrop-filter:blur(14px);padding:6px 16px 6px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12);text-shadow:none}
+.logo .word{background:linear-gradient(90deg,#6cc4f2,#a596f5 35%,#f5837a 68%,#f9c752);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;font-size:17px;font-weight:800}
+.combos{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+.combos button{height:26px;border-radius:8px;border:2px solid transparent;padding:0;box-shadow:0 0 0 1px rgba(255,255,255,.25);font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.combos button.wide{grid-column:span 3}
+.combos button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 0 12px rgba(255,255,255,.35)}
+.combos.off{opacity:.45}

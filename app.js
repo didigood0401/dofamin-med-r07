@@ -17,8 +17,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const state = {
-  mode: 'orbit', variant: Q.get('v') || 'B', tone: Q.get('tone') || 'mix', mat: Q.get('mat') || 'suede', waves: Q.get('w') || 'mix', time: Q.get('time') === 'eve' ? 1 : 0,
-  sign: 'violet', lit: true, ceil: false, step: 0, cut: 0.2, sheet: 'plan', blinds: [0, 0],
+  mode: 'orbit', variant: Q.get('v') || 'B', tone: Q.get('tone') || 'mix', mat: Q.get('mat') || 'suede', wStyle: Q.get('ws') || 'weave', wCombo: Q.get('wc') || 'all', logo: Q.get('logo') || 'grad', time: Q.get('time') === 'eve' ? 1 : 0,
+  lit: true, ceil: false, step: 0, cut: 0.2, sheet: 'plan', blinds: [0, 0],
 };
 
 /* ---------------------------------------------------------------- рендер */
@@ -399,17 +399,23 @@ const archMat = std({ color: 0xfff1d6, emissive: 0xffd392, emissiveIntensity: 2.
   const fr = mk(new THREE.ExtrudeGeometry(outer, { depth: .12, bevelEnabled: false, curveSegments: 48 }), archMat, 0, 0, -1.5, { parent: archG, cast: false, recv: false });
   fr.userData.glow = true;
 }
-// роспись «волны»: четыре стены, разные сочетания четырёх цветов
-const WAVE_SETS = {
-  mix: { arch: ['violet', 'coral', 'sun'], hall: ['sky', 'violet', 'coral', 'sun'], right: ['sun', 'coral', 'violet'], front: ['coral', 'sky', 'violet', 'sun'] },
-  warm: { arch: ['coral', 'sun', 'coral'], hall: ['sun', 'coral', 'violet'], right: ['coral', 'sun', 'violet'], front: ['sun', 'coral', 'sun', 'violet'] },
-  cool: { arch: ['sky', 'violet', 'sky'], hall: ['violet', 'sky', 'coral'], right: ['sky', 'violet', 'sun'], front: ['violet', 'sky', 'violet', 'coral'] },
-};
-const WAVE_TEXT = {
-  mix: 'Микс: на каждой стене своё сочетание. В арке фиолетовый с кораллом, за банкеткой голубой с фиолетовым, у входа солнечный с кораллом.',
-  warm: 'Тёплые: коралловый и солнечный ведут гостя от входа к залу, фиолетовый появляется только как тонкий акцент.',
-  cool: 'Холодные: голубой и фиолетовый успокаивают, коралловый и солнечный остаются небольшими акцентами.',
-  none: 'Без волн: ровные кремовые стены. Цвет остаётся только в мебели и вывеске.',
+// роспись «волны»: цвета переплетаются между собой
+const CK = ['sky', 'violet', 'coral', 'sun'];
+const COMBOS = (() => {
+  const out = [{ id: 'walls', name: 'По стенам', cols: CK }, { id: 'all', name: 'все 4 цвета', cols: CK }];
+  for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) out.push({ id: `${CK[i]}-${CK[j]}`, cols: [CK[i], CK[j]] });
+  for (let i = 3; i >= 0; i--) { const c = CK.filter((_, k) => k !== i); out.push({ id: c.join('-'), cols: c }); }
+  out.forEach(o => { if (o.id !== 'walls' && o.id !== 'all') o.name = o.cols.map(c => PAL_NAME[c].toLowerCase()).join(' + '); });
+  return out;
+})();
+// «По стенам»: у соседних стен общий цвет, а вместе — все четыре
+const WALL_MIX = { arch: ['violet', 'coral'], right: ['coral', 'sun'], front: ['sun', 'sky'], hall: ['sky', 'violet'] };
+const WALL_ORDER = { arch: 0, hall: 1, right: 2, front: 3 };
+const STYLE_TEXT = {
+  weave: 'Переплетение: цветные ленты проходят то над, то под соседней, как нити в плетении.',
+  layers: 'Слои: полупрозрачные волны пересекаются, и на пересечениях появляются смешанные оттенки.',
+  flow: 'Перелив: каждая волна плавно перетекает из одного цвета в другой.',
+  none: 'Без волн: ровные кремовые стены. Цвет остаётся в мебели и логотипе.',
 };
 const waveP = {};
 function wavePanel(id, w, h, geo, parent, pos, rotY, maxFrac, seed) {
@@ -419,22 +425,64 @@ function wavePanel(id, w, h, geo, parent, pos, rotY, maxFrac, seed) {
   m.rotation.y = rotY;
   return (waveP[id] = { c, t, m, maxFrac, seed, extra: [] });
 }
-function paintWaves(p, cols) {
-  const g = p.c.getContext('2d'), w = p.c.width, h = p.c.height, r = rng(p.seed);
+const tint = (c, k) => '#' + new THREE.Color(PAL[c]).lerp(new THREE.Color(k > 0 ? 0xffffff : 0x000000), Math.abs(k)).getHexString();
+function waveFn(r, w, base, A) {
+  const a = A * (.75 + r() * .5), f = (.8 + r() * 1.1) * Math.PI * 2 / w, ph = r() * 6.28, a2 = a * .3, f2 = f * 2.1, ph2 = r() * 6.28;
+  return x => base + a * Math.sin(x * f + ph) + a2 * Math.sin(x * f2 + ph2);
+}
+function paintWaves(p, cols, style) {
+  const g = p.c.getContext('2d'), w = p.c.width, h = p.c.height, r = rng(p.seed * 31 + cols.length);
+  g.save(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#f4ecde'); bg.addColorStop(1, '#ebdfca'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  const n = cols.length + 2, white = new THREE.Color('#ffffff');
-  for (let k = 0; k < n; k++) {
-    const col = PAL[cols[k % cols.length]];
-    const base = h * (1 - p.maxFrac + p.maxFrac * (k / n) * .92);
-    const A = h * (.028 + r() * .028), f = (1 + r() * 1.3) * Math.PI * 2 / w, ph = r() * 6.28, A2 = A * .35, f2 = f * 2.3;
-    const yAt = x => base + A * Math.sin(x * f + ph) + A2 * Math.sin(x * f2 + ph * 1.7);
-    const path = () => { g.beginPath(); g.moveTo(0, yAt(0)); for (let x = 8; x <= w + 8; x += 8) g.lineTo(x, yAt(x)); };
-    path(); g.lineTo(w, h); g.lineTo(0, h); g.closePath();
-    const gr = g.createLinearGradient(0, base - A, 0, base + h * .3);
-    gr.addColorStop(0, '#' + new THREE.Color(col).lerp(white, .22).getHexString()); gr.addColorStop(1, col);
-    g.fillStyle = gr; g.fill();
-    path(); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(2, h * .005); g.stroke();
+  const top = h * (1 - p.maxFrac), bot = h * .97, span = bot - top, edgeW = Math.max(2, h * .004);
+  const line = (fy, x0 = 0, x1 = w) => { g.beginPath(); g.moveTo(x0, fy(x0)); for (let x = x0 + 6; x <= x1 + 6; x += 6) g.lineTo(x, fy(x)); };
+  const ribbon = (R, x0 = 0, x1 = w) => {
+    const up = x => R.y(x) - R.th / 2 * (1 + .28 * Math.sin(x * .007 + R.tw)), dn = x => R.y(x) + R.th / 2 * (1 + .28 * Math.sin(x * .007 + R.tw));
+    g.beginPath(); g.moveTo(x0, up(x0)); for (let x = x0 + 6; x <= x1 + 6; x += 6) g.lineTo(x, up(x));
+    for (let x = x1 + 6; x >= x0 - 6; x -= 6) g.lineTo(x, dn(x)); g.closePath();
+    g.globalAlpha = R.alpha; g.fillStyle = R.fill; g.fill(); g.globalAlpha = 1;
+    // блик по центру ленты и светлые кромки
+    line(R.y, x0, x1); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = R.th * .28; g.stroke();
+    line(up, x0, x1); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = edgeW; g.stroke();
+    line(dn, x0, x1); g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = edgeW; g.stroke();
+  };
+  if (style === 'weave' || style === 'layers') {
+    const n = style === 'weave' ? (cols.length === 2 ? 4 : cols.length + 1) : Math.max(5, cols.length * 2);
+    const R = [];
+    for (let k = 0; k < n; k++) {
+      const col = cols[k % cols.length], base = top + span * (.16 + .68 * (k + .5) / n);
+      R.push({ col, y: waveFn(r, w, base, span * .15), th: span * (style === 'weave' ? .15 + r() * .06 : .2 + r() * .08), tw: r() * 6.28, alpha: style === 'weave' ? 1 : .62, fill: PAL[col] });
+    }
+    R.forEach(x => ribbon(x));
+    if (style === 'weave') {
+      // в каждой второй точке пересечения верхняя лента уходит вниз
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const cr = []; let prev = R[i].y(0) - R[j].y(0);
+        for (let x = 4; x <= w; x += 4) { const d = R[i].y(x) - R[j].y(x); if (Math.sign(d) !== Math.sign(prev)) cr.push(x); prev = d; }
+        cr.forEach((c, m) => {
+          if (m % 2 === (i + j) % 2) return;
+          const a = m === 0 ? 0 : (cr[m - 1] + c) / 2, b = m === cr.length - 1 ? w : (c + cr[m + 1]) / 2;
+          g.save(); g.beginPath(); g.rect(a, 0, b - a, h); g.clip(); ribbon(R[i], Math.max(0, a - 6), Math.min(w, b + 6)); g.restore();
+        });
+      }
+    }
+  } else {
+    // перелив: полосы до низа стены, цвет перетекает по горизонтали
+    const n = Math.max(4, cols.length + 2);
+    for (let k = 0; k < n; k++) {
+      const a = cols[k % cols.length], b = cols[(k + 1) % cols.length], base = top + span * (.08 + .8 * k / n);
+      const y = waveFn(r, w, base, span * .07);
+      line(y); g.lineTo(w, h); g.lineTo(0, h); g.closePath();
+      const gr = g.createLinearGradient(0, 0, w, 0);
+      if (k % 2) { gr.addColorStop(0, tint(b, .1)); gr.addColorStop(.5, tint(a, .1)); gr.addColorStop(1, tint(b, .1)); }
+      else { gr.addColorStop(0, tint(a, .1)); gr.addColorStop(.55, tint(b, .1)); gr.addColorStop(1, tint(a, .1)); }
+      g.fillStyle = gr; g.fill();
+      const sh = g.createLinearGradient(0, base - span * .1, 0, base + span * .25); sh.addColorStop(0, 'rgba(255,255,255,.28)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+      line(y); g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.fillStyle = sh; g.fill();
+      line(y); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = edgeW; g.stroke();
+    }
   }
+  g.restore();
   p.t.needsUpdate = true;
 }
 {
@@ -449,24 +497,59 @@ function paintWaves(p, cols) {
   edge('right', 4.51, 4.52, -1.31, -1.295); edge('right', 4.51, 4.52, 1.495, 1.51);
   edge('front', -4.41, -4.395, 2.49, 2.5); edge('front', -1.605, -1.59, 2.49, 2.5);
 }
-function applyWaves(s) {
-  state.waves = s; const set = WAVE_SETS[s];
-  Object.entries(waveP).forEach(([id, p]) => { const on = !!set; p.m.visible = on; p.extra.forEach(e => { e.visible = on; }); if (on) paintWaves(p, set[id]); });
-  $$('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === s));
-  $('#waveText').textContent = WAVE_TEXT[s];
+function applyWaves() {
+  const st = state.wStyle, on = st !== 'none', combo = COMBOS.find(c => c.id === state.wCombo) || COMBOS[1];
+  state.wCombo = combo.id;
+  Object.entries(waveP).forEach(([id, p]) => {
+    p.m.visible = on; p.extra.forEach(e => { e.visible = on; });
+    if (!on) return;
+    let cols = combo.id === 'walls' ? WALL_MIX[id] : combo.cols;
+    const k = WALL_ORDER[id] % cols.length; cols = cols.slice(k).concat(cols.slice(0, k));
+    paintWaves(p, cols, st);
+  });
+  $$('[data-ws]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ws === st));
+  $$('#combos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.wc === combo.id));
+  $('#combos').classList.toggle('off', !on);
+  const how = combo.id === 'walls'
+    ? 'По стенам: в арке фиолетовый с коралловым, справа коралловый с солнечным, у входа в зал солнечный с голубым, за банкеткой голубой с фиолетовым. У соседних стен общий цвет, вместе получаются все четыре.'
+    : `Сочетание: ${combo.name}. На каждой стене цвета идут в своём порядке.`;
+  $('#waveText').textContent = STYLE_TEXT[st] + (on ? ' ' + how : '');
+}
+// логотип: все четыре цвета в любом варианте
+const LOGO = 'ДофаминМед';
+const LOGO_TEXT = {
+  grad: 'Перелив: буквы плавно переходят из голубого в фиолетовый, коралловый и солнечный.',
+  letters: 'По буквам: четыре цвета чередуются в ритме волн на стенах.',
+  wave: 'Волна: буквы прорезаны волнами тех же четырёх цветов.',
+};
+function drawLogo(g, cx, cy, px, mode) {
+  g.save(); g.font = `800 ${px}px "Segoe UI", Arial, sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'left';
+  const tw = g.measureText(LOGO).width, x0 = cx - tw / 2;
+  if (mode === 'letters') {
+    let x = x0; [...LOGO].forEach((ch, i) => { g.fillStyle = PAL[CK[i % 4]]; g.fillText(ch, x, cy); x += g.measureText(ch).width; });
+  } else if (mode === 'wave') {
+    g.fillStyle = PAL.sky; g.fillText(LOGO, x0, cy); g.globalCompositeOperation = 'source-atop';
+    ['violet', 'coral', 'sun'].forEach((c, k) => {
+      const base = cy - px * .5 + px * (.3 + k * .22);
+      g.beginPath(); g.moveTo(x0 - 10, base);
+      for (let x = x0 - 10; x <= x0 + tw + 10; x += 6) g.lineTo(x, base + px * .08 * Math.sin((x - x0) / tw * Math.PI * 4 + k * 1.3));
+      g.lineTo(x0 + tw + 10, cy + px); g.lineTo(x0 - 10, cy + px); g.closePath(); g.fillStyle = PAL[c]; g.fill();
+    });
+  } else {
+    const gr = g.createLinearGradient(x0, 0, x0 + tw, 0); CK.forEach((c, i) => gr.addColorStop(i / 3, PAL[c])); g.fillStyle = gr; g.fillText(LOGO, x0, cy);
+  }
+  g.restore();
 }
 // вывеска: объёмные буквы из слоёв и ореол
 const signC = document.createElement('canvas'); signC.width = 2048; signC.height = 256;
-{
-  const g = signC.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 188px "Segoe UI", Arial, sans-serif'; g.fillStyle = '#fff'; g.fillText('ДофаминМед', 1024, 134);
-}
 const T_sign = new THREE.CanvasTexture(signC); T_sign.colorSpace = THREE.SRGBColorSpace; T_sign.anisotropy = 8;
 const haloC = document.createElement('canvas'); haloC.width = 1024; haloC.height = 160;
-{
-  const g = haloC.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 94px "Segoe UI", Arial, sans-serif'; g.shadowColor = '#fff'; g.shadowBlur = 34; g.fillStyle = '#fff';
-  for (let i = 0; i < 3; i++) g.fillText('ДофаминМед', 512, 82);
-}
 const T_halo = new THREE.CanvasTexture(haloC); T_halo.colorSpace = THREE.SRGBColorSpace;
+function paintSign() {
+  const g = signC.getContext('2d'); g.clearRect(0, 0, 2048, 256); drawLogo(g, 1024, 134, 188, state.logo); T_sign.needsUpdate = true;
+  const h = haloC.getContext('2d'); h.clearRect(0, 0, 1024, 160); h.filter = 'blur(12px)';
+  drawLogo(h, 512, 82, 94, state.logo); drawLogo(h, 512, 82, 94, state.logo); h.filter = 'none'; T_halo.needsUpdate = true;
+}
 const signG = new THREE.Group(); signG.position.set(0, 1.88, -1.47); deskG.add(signG);
 const letterMats = [], SIGN_W = 2.0, SIGN_H = SIGN_W / 8;
 for (let i = 0; i < 8; i++) {
@@ -475,13 +558,13 @@ for (let i = 0; i < 8; i++) {
 }
 const haloMat = new THREE.MeshBasicMaterial({ map: T_halo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8 });
 const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.7 * 160 / 1024), haloMat); halo.position.z = -.012; halo.userData.bp = 'hide'; signG.add(halo);
-const SIGNS = { violet: '#9b7bff', coral: '#ff6b7a', sun: '#ffc629', sky: '#4fc3f7' };
 function setSign() {
-  const c = new THREE.Color(SIGNS[state.sign]);
-  letterMats.forEach((m, i) => { const f = i === 7 ? 1 : .55; m.color.copy(c).multiplyScalar(f); m.emissive.copy(c); m.emissiveIntensity = state.lit ? (i === 7 ? 1.7 : .5) : 0; });
-  haloMat.color.copy(c); haloMat.opacity = state.lit ? .75 : 0; haloMat.visible = state.lit;
-  $$('#signColors button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === state.sign));
+  paintSign();
+  letterMats.forEach((m, i) => { m.color.setScalar(i === 7 ? .85 : .32); m.emissive.setScalar(1); m.emissiveIntensity = state.lit ? (i === 7 ? .42 : .12) : 0; });
+  haloMat.opacity = state.lit ? .45 : 0; haloMat.visible = state.lit;
+  $$('#logoMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.logo === state.logo));
   $$('#signLit button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.l === '1') === state.lit));
+  $('#logoText').textContent = LOGO_TEXT[state.logo];
 }
 // корпус стойки
 {
@@ -547,7 +630,7 @@ sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
 const moon = new THREE.DirectionalLight(0x8fa8d8, 0); moon.position.set(-10, 9, -6); scene.add(moon);
 const lampPos = [[1.62, -.3], [3.42, 1.2], [-4.1, -1.0], [-2.3, 1.4], [-.5, -1.0], [-4.1, 1.4]];
 const lamps = lampPos.map(([x, z]) => { const l = new THREE.PointLight(0xffe6c8, 0, 0, 2); l.position.set(x, 2.55, z); scene.add(l); return l; });
-const archLight = new THREE.PointLight(0xffd392, 0, 0, 2); archLight.position.set(0, 1.5, -1.0); deskG.add(archLight);
+const archLight = new THREE.PointLight(0xffd392, 0, 0, 2); archLight.position.set(0, 1.25, -.25); deskG.add(archLight);
 const signLight = new THREE.PointLight(0xffffff, 0, 0, 2); signLight.position.set(0, 1.9, -1.1); deskG.add(signLight);
 const barLight = new THREE.PointLight(0xffd8a8, 0, 0, 2); barLight.position.set(-4.35, 1.9, -1.9); scene.add(barLight);
 
@@ -567,7 +650,7 @@ function applyTime() {
   bloom.threshold = lerp(1.15, .85, t);
   const base = lerp(2.2, 3.6, t);
   lamps.forEach(l => { l.intensity = base; }); barLight.intensity = lerp(1, 2.4, t);
-  archLight.intensity = lerp(1.0, 1.8, t); signLight.intensity = state.lit ? lerp(.3, 1.4, t) : 0;
+  archLight.intensity = lerp(.5, 1.1, t); signLight.intensity = 0;
   discMat.emissiveIntensity = lerp(.4, 1.6, t); archMat.emissiveIntensity = lerp(1.2, 1.9, t);
   renderer.toneMappingExposure = lerp(.82, 1.0, t);
   bloom.strength = state.mode === 'blue' ? 0 : lerp(.2, .28, t);
@@ -700,8 +783,17 @@ function buildUI() {
     b.onclick = () => applyTone(t);
   });
   $$('[data-mat]').forEach(b => b.onclick = () => applyMat(b.dataset.mat));
-  $$('[data-w]').forEach(b => b.onclick = () => applyWaves(b.dataset.w));
-  $$('#signColors button').forEach(b => { b.style.setProperty('--c', SIGNS[b.dataset.c]); b.onclick = () => { state.sign = b.dataset.c; setSign(); applyTime(); }; });
+  $$('[data-ws]').forEach(b => b.onclick = () => { state.wStyle = b.dataset.ws; applyWaves(); });
+  const cb = $('#combos');
+  COMBOS.forEach(c => {
+    const b = document.createElement('button'); b.dataset.wc = c.id; b.title = c.name; b.setAttribute('aria-label', c.name);
+    const n = c.cols.length;
+    b.style.background = c.id === 'walls' ? `conic-gradient(${PAL.violet} 0 25%, ${PAL.coral} 0 50%, ${PAL.sun} 0 75%, ${PAL.sky} 0)` : `linear-gradient(135deg, ${c.cols.map((k, i) => `${PAL[k]} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(', ')})`;
+    if (c.id === 'walls' || c.id === 'all') { b.className = 'wide'; b.textContent = c.id === 'walls' ? 'По стенам' : 'Все 4'; }
+    b.onclick = () => { state.wCombo = c.id; if (state.wStyle === 'none') state.wStyle = 'weave'; applyWaves(); };
+    cb.appendChild(b);
+  });
+  $$('#logoMode button').forEach(b => b.onclick = () => { state.logo = b.dataset.logo; setSign(); });
   $$('#signLit button').forEach(b => b.onclick = () => { state.lit = b.dataset.l === '1'; setSign(); applyTime(); });
   $$('[data-time]').forEach(b => b.onclick = () => setTime(b.dataset.time === 'eve' ? 1 : 0));
   $$('#dock [data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
@@ -774,14 +866,13 @@ function frame() {
 
 /* ---------------------------------------------------------------- старт */
 buildUI();
-applyVariant(state.variant, true); applyTone(state.tone); applyMat(state.mat); applyWaves(state.waves); setSign(); applyTime();
+applyVariant(state.variant, true); applyTone(state.tone); applyMat(state.mat); applyWaves(); setSign(); applyTime();
 setBlind(0, 0); setBlind(1, 0); setCut(state.cut);
 resize();
 const startMode = Q.get('m') || 'orbit';
 state.step = parseInt(Q.get('p') || '0', 10) || 0;
 if (Q.has('b0')) { setBlind(0, +Q.get('b0')); $('#blind0').value = +Q.get('b0') * 100; }
 if (Q.has('cut')) { setCut(+Q.get('cut')); $('#cut').value = Q.get('cut'); }
-if (Q.has('sign')) { state.sign = Q.get('sign'); setSign(); }
 setMode(startMode, { instant: true });
 frame();
 $('#loader').classList.add('done');

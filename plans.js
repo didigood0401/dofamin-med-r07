@@ -217,7 +217,8 @@ function sheetSection(v) {
   // арка и роспись
   const ax0 = L.cx - 1.3, ax1 = L.cx + 1.3;
   g += el('path', { d: `M${X(ax0)} ${Y(0)} V${Y(1.9)} A${1.3 * k} ${1.3 * k} 0 0 1 ${X(ax1)} ${Y(1.9)} V${Y(0)}`, fill: '#efe9fb', stroke: '#e0a100', 'stroke-width': 5 }, null);
-  g += R(L.cx - 1.0, L.cx + 1.0, 1.55, 1.95, { fill: '#9b7bff', stroke: INK, 'stroke-width': 1 }) + text(X(L.cx), Y(1.72) + 5, 'ДофаминМед', { fill: '#fff', 'font-size': 15, 'font-weight': 700 });
+  g += '<defs><linearGradient id="logoG" x1="0" x2="1"><stop offset="0" stop-color="#5db8e8"/><stop offset=".34" stop-color="#8b7bd8"/><stop offset=".67" stop-color="#e8695f"/><stop offset="1" stop-color="#f2b632"/></linearGradient></defs>';
+  g += R(L.cx - 1.0, L.cx + 1.0, 1.55, 1.95, { fill: 'url(#logoG)', stroke: INK, 'stroke-width': 1 }) + text(X(L.cx), Y(1.72) + 5, 'ДофаминМед', { fill: '#fff', 'font-size': 15, 'font-weight': 700 });
   g += R(L.desk.x0, L.desk.x1, 0, 0.78, { fill: '#dff0ea' }) + R(L.desk.x0 - 0.05, L.desk.x1 + 0.05, 0.78, 0.82, { fill: '#fff' }) + R(L.desk.x0, L.desk.x1, 0.82, 1.1, { fill: '#f1dcc0' });
   g += R(L.cx - 0.8, L.cx - 0.4, 0.82, 1.3, { fill: '#2b323b' }) + R(L.cx + 0.4, L.cx + 0.8, 0.82, 1.3, { fill: '#2b323b' });
   // зал: экран и банкетка, стойка, гардероб
